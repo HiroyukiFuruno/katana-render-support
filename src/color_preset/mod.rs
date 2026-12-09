@@ -73,7 +73,7 @@ impl DiagramColorPreset {
         const B_START: usize = 4;
 
         let hex = hex.strip_prefix('#')?;
-        if hex.len() != HEX_RGB_LEN {
+        if hex.len() != HEX_RGB_LEN || !hex.is_ascii() {
             return None;
         }
         let r = u8::from_str_radix(&hex[0..R_END], HEX_RADIX).ok()?;
@@ -154,6 +154,9 @@ mod tests {
         assert_eq!(DiagramColorPreset::parse_hex_rgb("ffffff"), None);
         assert_eq!(DiagramColorPreset::parse_hex_rgb("#fff"), None);
         assert_eq!(DiagramColorPreset::parse_hex_rgb("#xxffff"), None);
+        assert_eq!(DiagramColorPreset::parse_hex_rgb("#💥a"), None);
+        assert_eq!(DiagramColorPreset::parse_hex_rgb("#💥ab"), None);
+        assert_eq!(DiagramColorPreset::relative_luminance("#💥ab"), None);
     }
 
     #[test]

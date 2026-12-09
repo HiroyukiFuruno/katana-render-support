@@ -33,4 +33,7 @@ output/fingerprintの `CARGO_PKG_VERSION` と `runtime-bundles.sha256` は compi
 診断ファイル、フォルダと環境変数の操作を提供します。Linux x64、Windows x64、macOS arm64で
 整形、Clippy、テストを実行します。
 
+色の解析では、2バイト単位で切り出す前にASCIIを確認します。マルチバイト文字を含む6バイトの
+入力でpanicしていたケースを、無効入力として扱う回帰テストに追加しました。
+
 契約クレートの初回公開までは、契約repoの検証済みコミットを固定してソースを検証します。

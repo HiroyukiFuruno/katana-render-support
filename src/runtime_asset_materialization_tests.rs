@@ -116,9 +116,14 @@ fn runtime_asset_cleanup_and_read_error_paths_are_explicit() {
     std::fs::create_dir_all(temporary.parent().expect("test parent")).expect("create parent");
     std::fs::write(&temporary, b"temporary").expect("write temporary");
     let error = std::io::Error::new(std::io::ErrorKind::PermissionDenied, "rename denied");
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(&temporary)
+        .expect("open temporary");
     let cleanup =
         super::RuntimeAsset::<fn() -> Result<&'static [u8], String>>::cleanup_temp_and_report(
             temporary.clone(),
+            file,
             error,
         );
     assert_eq!(cleanup, Err("rename denied".to_string()));
@@ -128,6 +133,41 @@ fn runtime_asset_cleanup_and_read_error_paths_are_explicit() {
     std::fs::create_dir_all(&directory).expect("create directory");
     assert!(asset().exists_with_same_bytes(&directory).is_err());
     remove_parent(&directory);
+}
+
+#[test]
+fn exclusive_temporary_creation_keeps_existing_bytes() {
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let temporary = directory.path().join("asset.tmp");
+    std::fs::write(&temporary, b"existing").expect("write existing file");
+
+    let error = super::open_temporary_file(&temporary).expect_err("existing file must be retained");
+    assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
+    assert_eq!(
+        std::fs::read(temporary).expect("read existing file"),
+        b"existing"
+    );
+}
+
+#[test]
+fn failed_cleanup_keeps_a_replaced_third_party_file() {
+    let temporary = test_path("cleanup-replaced.tmp");
+    remove_parent(&temporary);
+    std::fs::create_dir_all(temporary.parent().expect("test parent")).expect("create parent");
+    std::fs::write(&temporary, b"owned").expect("write temporary");
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .open(&temporary)
+        .expect("open temporary");
+    let replacement = temporary.with_extension("replacement");
+    std::fs::write(&replacement, b"third-party").expect("write replacement");
+    std::fs::rename(&replacement, &temporary).expect("replace temporary path");
+    super::cleanup_created_temp_file(&temporary, file);
+    assert_eq!(
+        std::fs::read(&temporary).expect("read replacement"),
+        b"third-party"
+    );
+    remove_parent(&temporary);
 }
 
 #[test]

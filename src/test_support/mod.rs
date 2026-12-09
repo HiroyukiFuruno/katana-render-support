@@ -5,3 +5,6 @@ pub mod katana_transfer;
 pub mod probe_io;
 pub mod probe_process;
 pub mod test_verdict;
+
+#[cfg(test)]
+mod tests;

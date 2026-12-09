@@ -100,6 +100,18 @@ mod tests {
     }
 
     #[test]
+    fn resource_fingerprint_keeps_base_without_digest() {
+        assert_eq!(
+            CacheFingerprintOps::with_resource("base".to_string(), None),
+            "base"
+        );
+        assert_ne!(
+            CacheFingerprintOps::with_resource("base".to_string(), Some("digest")),
+            "base"
+        );
+    }
+
+    #[test]
     fn render_fingerprint_changes_with_current_theme() {
         let _guard = mode_guard();
         let original = DiagramColorPreset::is_dark_mode();

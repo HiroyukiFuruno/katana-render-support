@@ -44,3 +44,17 @@ fn isolated_test_launcher_propagates_a_missing_executable() -> Result<(), Box<dy
     );
     Ok(())
 }
+
+#[test]
+fn isolated_test_launcher_runs_a_real_child_and_returns_to_parent()
+-> Result<(), Box<dyn std::error::Error>> {
+    const ENVIRONMENT_KEY: &str = "KDR_PROCESS_SUPPORT_CHILD";
+    const CASE_NAME: &str = "process::process_test_support::isolated_test_launcher_runs_a_real_child_and_returns_to_parent";
+
+    if ProcessService::enter_isolated_test_child(ENVIRONMENT_KEY, CASE_NAME)? {
+        assert_eq!(std::env::var(ENVIRONMENT_KEY).as_deref(), Ok(CASE_NAME));
+    } else {
+        assert!(std::env::var_os(ENVIRONMENT_KEY).is_none());
+    }
+    Ok(())
+}

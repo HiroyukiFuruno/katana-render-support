@@ -10,6 +10,16 @@ publish = false
 [workspace]
 resolver = "2"
 
+# WHY: 行情報を保ったまま生成物のデバッグ情報を縮小し、最適化・検査・増分設定は維持する。
+[profile.dev]
+debug = 1
+
+# WHY: 通常の開発用行情報を維持し、coverage専用の生成物だけ縮小する。
+[profile.krr-coverage]
+inherits = "dev"
+debug = 0
+incremental = false
+
 [lib]
 path = "src/lib.rs"
 

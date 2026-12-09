@@ -1,0 +1,8 @@
+{
+  "name": "katana-render-support-validation",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "katana-render-validation": "github:HiroyukiFuruno/katana-render-validation#fc0aee950aa41e7cfa82f24cbb409bbf6cdbbe13"
+  }
+}

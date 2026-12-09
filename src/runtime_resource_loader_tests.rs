@@ -1,8 +1,47 @@
 use super::RuntimeResourceLoader;
+
+#[test]
+fn loaded_file_returns_its_owned_digest_and_invalid_bundle_is_rejected()
+-> Result<(), Box<dyn std::error::Error>> {
+    fn malformed_bundle() -> std::io::Result<&'static str> {
+        RuntimeResourceLoader::bundled_script_text(&[0xff])
+    }
+
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("runtime.js");
+    std::fs::write(&path, b"abc")?;
+    let resource = RuntimeResourceLoader::load(&path, None)?;
+    assert_eq!(resource.text(), "abc");
+    assert_eq!(
+        resource.into_digest().as_deref(),
+        Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+    );
+    assert!(matches!(
+        RuntimeResourceLoader::load(&path, Some(malformed_bundle)),
+        Err(error) if error.kind() == std::io::ErrorKind::InvalidData
+    ));
+    Ok(())
+}
 use std::borrow::Cow;
 
 const CONCURRENT_READERS: usize = 4;
 const INVALID_UTF8: [u8; 1] = [0xff];
+
+#[cfg(feature = "test-support")]
+fn checked_in_bundled_resource() -> std::io::Result<&'static str> {
+    Ok(include_str!("../tests/fixtures/runtime-bundles.sha256"))
+}
+
+#[cfg(feature = "test-support")]
+#[test]
+fn bundled_resource_test_support_preserves_checked_in_source_identity() -> std::io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("not-installed.js");
+    super::test_support::assert_bundled_resource_shares_the_same_immutable_source(
+        &path,
+        checked_in_bundled_resource,
+    )
+}
 
 #[test]
 fn bundled_script_text_rejects_invalid_utf8() {

@@ -105,6 +105,65 @@ fn lazy_bytes_callback_and_error_are_preserved() {
 }
 
 #[test]
+fn materialize_propagates_lazy_bytes_error_before_writing() {
+    let path = test_path("failing-materialize.bin");
+    remove_parent(&path);
+    let failing = RuntimeAsset::new("test-runtime", "1.2.3", "failing.bin", || {
+        Err("asset bytes unavailable".to_string())
+    });
+
+    assert_eq!(
+        failing.materialize_at(path.clone()),
+        Err("asset bytes unavailable".to_string())
+    );
+    assert!(!path.exists());
+    remove_parent(&path);
+}
+
+#[cfg(all(
+    feature = "test-support",
+    any(target_os = "macos", target_os = "linux")
+))]
+#[test]
+fn failed_temporary_write_keeps_another_writers_file() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::test_support::file_size_limit::FileSizeLimitTest;
+    use std::sync::atomic::Ordering;
+
+    FileSizeLimitTest::run_in_child(
+        module_path!(),
+        "failed_temporary_write_keeps_another_writers_file",
+        || {
+            let directory = tempfile::tempdir()?;
+            let output = directory.path().join("asset.bin");
+            let sequence = super::RUNTIME_ASSET_WRITE_SEQUENCE.load(Ordering::Relaxed);
+            let reserved = directory
+                .path()
+                .join(format!(".asset.bin.{}.{sequence}.tmp", std::process::id()));
+            std::fs::write(&reserved, "other writer")?;
+
+            let result =
+                FileSizeLimitTest::with_zero_limit(|| asset().materialize_at(output.clone()))?;
+            assert_eq!(
+                result,
+                Err(super::runtime_asset_error(FileSizeLimitTest::limit_error()))
+            );
+            assert!(!output.try_exists()?);
+            assert_eq!(std::fs::read(&reserved)?, b"other writer");
+            let remaining = std::fs::read_dir(directory.path())?.count();
+            assert_eq!(
+                remaining, 1,
+                "the failing writer must remove its own temporary file"
+            );
+
+            let blocked = directory.path().join("not-a-directory");
+            std::fs::write(&blocked, b"file")?;
+            assert!(asset().create_temporary_file(&blocked).is_err());
+            Ok(())
+        },
+    )
+}
+
+#[test]
 fn runtime_asset_error_keeps_io_error_message() {
     let error = std::io::Error::new(std::io::ErrorKind::PermissionDenied, "denied");
     assert_eq!(super::runtime_asset_error(error), "denied");

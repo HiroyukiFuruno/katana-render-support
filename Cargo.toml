@@ -1,0 +1,40 @@
+[package]
+name = "katana-render-support"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96.0"
+license = "MIT"
+repository = "https://github.com/HiroyukiFuruno/katana-render-support"
+publish = false
+
+[workspace]
+resolver = "2"
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+test-support = ["dep:nix", "dep:tempfile"]
+
+[dependencies]
+katana-render-contract = { git = "https://github.com/HiroyukiFuruno/katana-render-contract.git", rev = "b2b18c2090f3b1c7e84df46fecc5a1bc0926ce2c" }
+moka = { version = "0.12.16", features = ["sync"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+thiserror = "2"
+tracing = "0.1"
+xmltree = "0.12"
+tempfile = { version = "=3.27.0", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+same-file = "=1.0.6"
+
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
+nix = { version = "0.32.0", default-features = false, features = ["resource"], optional = true }
+
+[dev-dependencies]
+tempfile = "=3.27.0"
+
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dev-dependencies]
+nix = { version = "0.32.0", default-features = false, features = ["resource"] }

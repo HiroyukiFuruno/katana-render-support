@@ -1,0 +1,157 @@
+use super::RuntimeAsset;
+use std::sync::Arc;
+
+const PARALLEL_MATERIALIZE_THREADS: usize = 8;
+type StaticAsset = RuntimeAsset<fn() -> Result<&'static [u8], String>>;
+
+fn asset() -> StaticAsset {
+    RuntimeAsset::new("test-runtime", "1.2.3", "asset.bin", || Ok(b"asset-bytes"))
+}
+
+#[test]
+fn materialized_paths_are_versioned() {
+    assert!(
+        asset()
+            .materialized_path()
+            .ends_with("vendor/test-runtime/1.2.3/asset.bin")
+    );
+}
+
+#[test]
+fn materialize_writes_missing_asset_file() {
+    let path = test_path("missing-asset.bin");
+    remove_parent(&path);
+
+    let result = asset().materialize_at(path.clone());
+
+    assert!(matches!(result, Ok(written) if written == path));
+    assert!(matches!(std::fs::read(&path), Ok(bytes) if bytes == b"asset-bytes"));
+    remove_parent(&path);
+}
+
+#[test]
+fn materialize_reports_empty_path_and_read_errors() {
+    let empty_path = asset().materialize_at(std::path::PathBuf::new());
+    assert!(matches!(empty_path, Err(error) if error.contains("parent")));
+
+    let path = test_path("runtime-directory");
+    remove_parent(&path);
+    assert!(std::fs::create_dir_all(&path).is_ok());
+    assert!(asset().materialize_at(path.clone()).is_err());
+    remove_parent(&path);
+}
+
+#[test]
+fn materialize_replaces_different_existing_asset_file() {
+    let path = test_path("stale-asset.bin");
+    remove_parent(&path);
+    std::fs::create_dir_all(path.parent().expect("test parent")).expect("create parent");
+    std::fs::write(&path, b"stale").expect("write stale");
+
+    assert!(asset().materialize_at(path.clone()).is_ok());
+    assert_eq!(
+        std::fs::read(path.clone()).expect("read asset"),
+        b"asset-bytes"
+    );
+    remove_parent(&path);
+}
+
+#[test]
+fn materialize_keeps_same_existing_asset_file() {
+    let path = test_path("current-asset.bin");
+    remove_parent(&path);
+    assert!(asset().materialize_at(path.clone()).is_ok());
+    assert!(asset().materialize_at(path.clone()).is_ok());
+    remove_parent(&path);
+}
+
+#[test]
+fn materialize_is_safe_for_parallel_callers() {
+    let path = test_path("parallel-asset.bin");
+    remove_parent(&path);
+    let handles = (0..PARALLEL_MATERIALIZE_THREADS)
+        .map(|_| {
+            let thread_path = path.clone();
+            std::thread::spawn(move || asset().materialize_at(thread_path))
+        })
+        .collect::<Vec<_>>();
+
+    for handle in handles {
+        assert!(matches!(handle.join(), Ok(Ok(written)) if written == path));
+    }
+    assert_eq!(
+        std::fs::read(path.clone()).expect("read asset"),
+        b"asset-bytes"
+    );
+    remove_parent(&path);
+}
+
+#[test]
+fn lazy_bytes_callback_and_error_are_preserved() {
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let observed = Arc::clone(&calls);
+    let delayed = RuntimeAsset::new("test-runtime", "1.2.3", "delayed.bin", move || {
+        observed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Ok(b"delayed")
+    });
+    assert_eq!(calls.load(std::sync::atomic::Ordering::Relaxed), 0);
+    assert_eq!(delayed.bytes().expect("bytes"), b"delayed");
+    assert_eq!(calls.load(std::sync::atomic::Ordering::Relaxed), 1);
+
+    let failing = RuntimeAsset::new("test-runtime", "1.2.3", "failing.bin", || {
+        Err("asset bytes unavailable".to_string())
+    });
+    assert_eq!(failing.bytes(), Err("asset bytes unavailable".to_string()));
+}
+
+#[test]
+fn runtime_asset_error_keeps_io_error_message() {
+    let error = std::io::Error::new(std::io::ErrorKind::PermissionDenied, "denied");
+    assert_eq!(super::runtime_asset_error(error), "denied");
+}
+
+#[test]
+fn runtime_asset_cleanup_and_read_error_paths_are_explicit() {
+    let temporary = test_path("cleanup.tmp");
+    std::fs::create_dir_all(temporary.parent().expect("test parent")).expect("create parent");
+    std::fs::write(&temporary, b"temporary").expect("write temporary");
+    let error = std::io::Error::new(std::io::ErrorKind::PermissionDenied, "rename denied");
+    let cleanup =
+        super::RuntimeAsset::<fn() -> Result<&'static [u8], String>>::cleanup_temp_and_report(
+            temporary.clone(),
+            error,
+        );
+    assert_eq!(cleanup, Err("rename denied".to_string()));
+    assert!(!temporary.exists());
+
+    let directory = test_path("read-error");
+    std::fs::create_dir_all(&directory).expect("create directory");
+    assert!(asset().exists_with_same_bytes(&directory).is_err());
+    remove_parent(&directory);
+}
+
+#[test]
+fn runtime_asset_reports_rename_failure_after_temporary_write() {
+    let destination = test_path("rename-destination");
+    remove_parent(&destination);
+    std::fs::create_dir_all(&destination).expect("create destination directory");
+    let parent = destination.parent().expect("test parent");
+    assert!(asset().write_atomically(&destination, parent).is_err());
+    remove_parent(&destination);
+}
+
+fn test_path(name: &str) -> std::path::PathBuf {
+    let slug = name.replace(['.', '/'], "-");
+    std::env::temp_dir()
+        .join(format!(
+            "kdr-runtime-asset-materialization-{}-{slug}",
+            std::process::id()
+        ))
+        .join(name)
+}
+
+fn remove_parent(path: &std::path::Path) {
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::remove_dir_all(parent);
+    }
+}

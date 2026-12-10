@@ -3,6 +3,7 @@ name = "katana-render-support"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.96.0"
+description = "Shared resource loading, output handling, and test support for KatanA renderers"
 license = "MIT"
 repository = "https://github.com/HiroyukiFuruno/katana-render-support"
 publish = ["crates-io"]

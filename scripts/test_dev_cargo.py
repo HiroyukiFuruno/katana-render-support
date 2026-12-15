@@ -22,7 +22,8 @@ class DevCargoTests(unittest.TestCase):
 
     def test_changed_source_and_failed_test(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp) / "project"
+            root.mkdir()
             (root / "src").mkdir()
             (root / "Cargo.toml").write_text('[package]\nname="probe"\nversion="0.1.0"\nedition="2021"\n')
             src = root / "src/lib.rs"
@@ -44,6 +45,7 @@ class DevCargoTests(unittest.TestCase):
                     src.write_text(f'#[test] fn result() {{ assert_eq!({actual},1); }}')
                     self.assertEqual(driver["run"](root, ["test", "--offline", "--lib"]), expected)
                     self.assertEqual(set(root.iterdir()), before)
+                    self.assertEqual(list(Path(tmp).glob("dev-cargo-*")), [])
                     self.assertEqual(evidence.read_text(), "keep")
             finally:
                 tempfile.tempdir = previous

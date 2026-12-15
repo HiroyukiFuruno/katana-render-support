@@ -50,7 +50,7 @@ def cache_settings(cwd, env):
         "SCCACHE_SERVER_UDS": str(cache / "server.sock"),
         "SCCACHE_CONF": os.devnull,
         "SCCACHE_DIR": str(cache / "objects"),
-        "SCCACHE_CACHE_SIZE": "8G",
+        "SCCACHE_CACHE_SIZE": "2G",
     }
 
 
@@ -89,7 +89,7 @@ def run_isolated(command, cwd, env):
             except ProcessLookupError:
                 pass
 
-    handlers = {n: signal.signal(n, forward) for n in (signal.SIGINT, signal.SIGTERM)}
+    handlers = {n: signal.signal(n, forward) for n in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
     try:
         directory = Path(tempfile.mkdtemp(prefix="dev-cargo-")).resolve()
         entry = directory.stat()

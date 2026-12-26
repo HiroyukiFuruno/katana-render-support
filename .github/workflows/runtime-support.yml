@@ -23,7 +23,7 @@ jobs:
     steps:
       - id: local
         continue-on-error: true
-        uses: HiroyukiFuruno/katana-render-validation/.github/actions/macos-proof@ae8a1a07dc6da8df1dd55e97d4a3bd9c92efe5e8
+        uses: yukiyukiyukihiro/katana-render-validation/.github/actions/macos-proof@7dd20ab416a14d44646bb2983862e491064454da
         with:
           token: ${{ github.token }}
 
@@ -50,7 +50,7 @@ jobs:
         if: &run-tests matrix.platform != 'macOS arm64' || needs.verify-mac.result != 'success' || needs.verify-mac.outputs.reuse != 'true'
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         if: *run-tests
         with:
           toolchain: '1.100.1'
